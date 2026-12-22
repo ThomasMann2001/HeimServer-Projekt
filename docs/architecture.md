@@ -98,7 +98,7 @@ A few decisions shape the current setup:
 - Internal services are private by default.
 - Remote access is handled through VPN.
 - Internal DNS and reverse proxying make service access cleaner.
-- Network zones separate clients, servers, IoT devices, guests, work devices, gaming devices, printers and lab workloads.
+- Separate networks keep clients, servers, IoT devices, guests, work devices, gaming devices, printers and lab workloads apart.
 - Parity is active, but backups are handled separately.
 - The offsite backup is append-only, so the server can add snapshots but not delete them.
 
@@ -124,11 +124,11 @@ Internal services are not exposed publicly by default. If a service needs to be 
 
 ---
 
-## Network Zones
+## Networks
 
-The network is segmented into different zones. The exact implementation is documented in more detail in the network documentation.
+My home network is split into several networks. Most of them are in UniFi's Internal zone, where block rules separate the less trusted networks from the rest. The exact implementation is documented in more detail in the network documentation.
 
-| Zone | Purpose |
+| Network | Purpose |
 |---|---|
 | Default / Native | Compatibility and transition network |
 | Management | Network and admin devices |
@@ -157,7 +157,7 @@ Main service groups:
 - DNS and filtering
 - Reverse proxy and security
 - Password management
-- Smart home infrastructure
+- Smart home infrastructure and voice control
 - Photo management
 - Network visibility and monitoring
 - Documentation and knowledge services
@@ -219,7 +219,7 @@ Current measures include:
 - CrowdSec around the proxy stack
 - IDS/IPS on the UniFi gateway
 - VLAN-based network segmentation
-- firewall rules between network zones
+- firewall rules between networks
 - separate backup target
 - append-only offsite backup
 - sanitized public documentation
