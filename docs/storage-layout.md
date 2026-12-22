@@ -150,6 +150,6 @@ At the moment, no additional data disk is planned.
 Possible future changes:
 
 - add more storage if data requirements increase
-- document restore tests
+- test and document restores for AppData and the local share backups
 - improve monitoring for disk health
 - clean up two shares that only differ in upper and lower case, after checking which containers use which path
