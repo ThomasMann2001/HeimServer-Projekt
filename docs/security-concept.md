@@ -2,7 +2,7 @@
 
 This document describes the security approach of my Unraid-based homelab.
 
-The setup is not an enterprise environment, but I try to apply practical security principles where they make sense: keep services private by default, separate devices into different network zones, use VPN for remote access and make backups part of the overall security concept.
+The setup is not an enterprise environment, but I try to apply practical security principles where they make sense: keep services private by default, separate devices into different networks, use VPN for remote access and make backups part of the overall security concept.
 
 ---
 
@@ -15,14 +15,14 @@ The current approach is based on:
 - VPN-first remote access
 - internal services private by default
 - UniFi-based network segmentation
-- firewall rules between network zones
+- firewall rules between networks
 - internal DNS through AdGuard Home and Unbound
 - internal reverse proxying through Nginx Proxy Manager
 - IDS/IPS on the UniFi gateway
 - AppData, share-level and offsite backups
 - careful handling of sensitive services like Vaultwarden
 
-I try to keep the setup understandable. If I add an exception or allow traffic between zones, I want to know later why it exists.
+I try to keep the setup understandable. If I add an exception or allow traffic between networks, I want to know later why it exists.
 
 ---
 
@@ -35,12 +35,14 @@ I try to keep the setup understandable. If I add an exception or allow traffic b
 | Internal DNS | Implemented | AdGuard Home and Unbound are used for local name resolution and filtering |
 | Reverse proxy | Implemented | Nginx Proxy Manager is used mainly for internal service access |
 | VLAN segmentation | Implemented | Devices are separated by role and trust level |
-| Firewall rules | Implemented | Traffic between zones is restricted |
+| Firewall rules | Implemented | Traffic between networks is restricted |
 | IDS/IPS | Enabled | Used on the UniFi gateway as an additional visibility layer |
 | AppData backup | Implemented | Important for service recovery |
 | Offsite backup | Implemented | Append-only, so it cannot be deleted from the server side |
-| Backup monitoring | Implemented | Alerts for failed or missing backup runs |
-| Gateway access per zone | Planned | Limit what less trusted zones can reach on the gateway itself |
+| Offsite backup monitoring | Implemented | Alerts for failed or missing backup runs |
+| Local backup monitoring | Planned | The weekly and monthly share backups are not monitored yet |
+| Gateway access per network | Planned | Limit what less trusted networks can reach on the gateway itself |
+| Access from the server network | Planned | Limit what the server network can reach in the other internal networks |
 
 ---
 
@@ -51,7 +53,7 @@ Remote access is handled through VPN. I prefer reaching services through a VPN t
 | Source | Access idea |
 |---|---|
 | Management devices | Access to management interfaces and administrative services |
-| Trusted clients | Access to selected internal services |
+| Trusted clients | Access to internal services |
 | VPN clients | Remote access to selected internal services |
 | IoT devices | Limited access where smart home communication requires it |
 | Guest devices | Internet-only access |
@@ -68,9 +70,9 @@ The important part for me is that access paths are intentional. A service being 
 
 The network has been migrated from a mostly flat home network to a segmented UniFi setup.
 
-Current network zones:
+Current networks:
 
-| Zone | Purpose |
+| Network | Purpose |
 |---|---|
 | Default / Native | Compatibility and transition network |
 | Management | Network and admin devices |
@@ -86,6 +88,8 @@ Current network zones:
 | Print | Printer devices |
 | VPN | Remote access to selected internal services and the offsite backup tunnel |
 
+Most of these networks are in UniFi's Internal zone, where block rules separate the less trusted networks from the rest. Only Guest and VPN are in other zones.
+
 The segmentation is not meant to make the network complicated for no reason. It helps me separate devices that should not fully trust each other.
 
 More details: [Network Segmentation](network-roadmap.md)
@@ -99,7 +103,7 @@ The firewall uses UniFi's zone-based firewall model. The rules follow one basic 
 Current direction:
 
 - management devices can access required management interfaces
-- trusted clients can access selected internal services
+- trusted clients can access internal services
 - VPN clients can access selected internal services
 - server services are not reachable from every network by default
 - IoT devices are limited to required smart home communication
@@ -112,6 +116,8 @@ Current direction:
 - the offsite backup target can only be reached by the Unraid server and cannot start connections into my internal networks
 
 I try not to create random allow rules just to make something work quickly. If an exception is needed, it should be documented or cleaned up later.
+
+What is still missing is a restriction for the server network. There is no block rule for it yet, so it can open connections into all other internal networks. Home Assistant needs this for IoT and media devices, but not for the rest. A compromised container would therefore have more access than it needs. I want to limit this to the networks that are really required.
 
 ---
 
@@ -128,7 +134,7 @@ I mainly use it for:
 - reviewing alerts when something looks unusual
 - learning how normal traffic in my network behaves
 
-One open point is the gateway itself. By default, UniFi lets every internal zone reach the gateway on all of its services, including the management interface. Segmentation protects the other networks, but not the gateway. For IoT, Lab, Gaming and Work I want to allow only what these devices actually need from the gateway, like DNS and DHCP, and block the rest.
+One open point is the gateway itself. By default, UniFi lets the whole Internal zone reach the gateway on all of its services, including the management interface. Segmentation protects the other networks, but not the gateway. For IoT, Lab, Gaming and Work I want to allow only what these devices actually need from the gateway, like DNS and DHCP, and block the rest.
 
 For a homelab, I think the realistic goal is not to pretend that this is a full security operations setup. The useful part is building habits around visibility, review and clean network design.
 
@@ -143,6 +149,8 @@ This makes service access cleaner because I do not have to rely on remembering I
 Not every network uses AdGuard. The work and gaming networks use the UniFi gateway as DNS server with Quad9 as upstream. Some things in games did not work reliably behind my DNS filtering, so gaming devices get unfiltered DNS. Work devices are kept completely separate from my internal services, including DNS.
 
 Nginx Proxy Manager is used as the internal reverse proxy. It provides cleaner access to selected services and handles internal HTTPS access paths.
+
+For internal HTTPS I use a Let's Encrypt wildcard certificate. It is issued through a DNS challenge, so no port has to be opened and the server does not have to be reachable from the internet. With a wildcard certificate, the names of my individual services also do not show up in the public certificate logs.
 
 CrowdSec is used around the proxy stack as an additional security and visibility component. It is not a replacement for firewall rules or VPN-first access, but it adds another layer to the setup.
 
@@ -201,6 +209,8 @@ The offsite backup runs in append-only mode. The Unraid server can add new snaps
 
 Unraid parity is active and protects against a single data disk failure. It is still not a backup.
 
+I have tested restoring files from the offsite backup. Restore tests for AppData and the local share backups are still open.
+
 More details: [Backup Strategy](backup-strategy.md)
 
 ---
@@ -234,11 +244,11 @@ Current visibility sources:
 - IDS/IPS findings on the gateway
 - DNS query visibility through AdGuard Home
 - device visibility through UniFi and network tools
-- Uptime Kuma push monitoring for the offsite backup job
-- Home Assistant push notifications as a second alert path
+- Uptime Kuma push monitoring for the offsite backup job, with alerts to my phone through Home Assistant
+- Unraid notifications from the offsite backup script as a second alert path
 - service logs where needed
 
-Backup alerting is in place now. The next step is better alerting for network and security events that are worth reviewing.
+Alerting for the offsite backup is in place now. The next steps are monitoring for the weekly and monthly share backups and better alerting for network and security events that are worth reviewing.
 
 ---
 
@@ -246,9 +256,10 @@ Backup alerting is in place now. The next step is better alerting for network an
 
 Things I still want to improve:
 
-- document restore tests
-- restrict gateway access for less trusted zones
-- set up retention for the offsite backup repository
+- test and document restores for AppData and the local share backups
+- add monitoring for the weekly and monthly share backups
+- restrict gateway access for less trusted networks
+- restrict what the server network can reach in the other internal networks
 - improve monitoring and alerting for network and security events
 - review firewall exceptions over time
 - review IDS/IPS findings and tune the setup if needed
