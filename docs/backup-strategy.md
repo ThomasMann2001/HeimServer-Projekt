@@ -61,7 +61,8 @@ Backups are planned separately from parity.
 | Monthly share backup | Implemented | Backup of mostly static archive data |
 | Local backup disk | Implemented | Dedicated local backup target |
 | Offsite backup | Implemented | Protection against local system loss |
-| Backup monitoring | Implemented | Alerts when a backup job fails or does not run |
+| Offsite backup monitoring | Implemented | Alerts when the offsite job fails or does not run |
+| Local backup monitoring | Planned | Alerts for the weekly and monthly share backups |
 
 ---
 
@@ -155,9 +156,11 @@ Vaultwarden uses a database. To get a consistent snapshot, the backup script sto
 
 ### Monitoring
 
-The weekly job reports to an Uptime Kuma push monitor. If the job fails or does not report in time, Uptime Kuma raises an alert. Home Assistant sends a push notification to my phone as a second alert path.
+The weekly job reports to an Uptime Kuma push monitor. If the job fails or does not report in time, Uptime Kuma raises an alert and sends it to my phone through Home Assistant. If the script itself runs into an error, it also creates an Unraid notification. This second alert path does not depend on Uptime Kuma.
 
-I tested the script against 14 failure scenarios before trusting it.
+I tested the script against 14 failure scenarios before trusting it. Later I also tested it with the real setup: I blocked the connection to the offsite target in the firewall and started the job. The script gave up after its time limit, Uptime Kuma reported the failure and the alert arrived on my phone.
+
+The weekly and monthly share backups are not monitored yet.
 
 ---
 
@@ -194,9 +197,13 @@ Current retention:
 |---|---:|
 | Weekly backups | 8 |
 | Monthly backups | 6 |
-| Offsite backups | All snapshots, retention not set up yet |
+| Offsite backups | 8 weekly, 12 monthly, 3 yearly |
 
-Because the offsite repository is append-only, old snapshots cannot be removed from the Unraid server. Cleaning up has to happen on the offsite side. This is not set up yet, so at the moment all offsite snapshots are kept.
+Because the offsite repository is append-only, old snapshots cannot be removed from the Unraid server. Cleaning up has to happen on the offsite target itself. The plan is to do this by hand about once a year, with a small maintenance script on the Raspberry Pi. It shows which snapshots would be removed and only continues after I confirm it.
+
+The script asks for the repository password every time, so the password is never stored on the Raspberry Pi. The SSH key for this access is not kept on the Unraid server either. I only load it during maintenance, so an attacker on the server does not simply find it there.
+
+So far I have only tested the script as a dry run. A real cleanup was not necessary yet, so all offsite snapshots are still there.
 
 ---
 
@@ -213,7 +220,19 @@ The most important restore scenarios for me are:
 - restore sensitive services like Vaultwarden carefully
 - restore important data from the offsite backup after a complete server loss
 
-Restore documentation is still something I want to improve. The next step is not only having backups, but also documenting test restores.
+### Offsite restore test
+
+I restored five photo folders from the offsite repository over the tunnel into a separate test folder and compared them with the originals.
+
+| Check | Result |
+|---|---|
+| Restored data | 355.7 MiB |
+| Duration | 63 seconds, around 47 Mbit/s |
+| Comparison with the originals | No differences |
+
+Single files or folders are back within minutes this way. A full restore of around 1 TiB over the tunnel would take more than two days. After a complete server loss I would get the offsite disk and restore from it directly.
+
+Restore tests for AppData and the local share backups are still open. That is the next thing I want to test and document.
 
 ---
 
@@ -247,8 +266,8 @@ With the offsite backup in place, the important data now follows the 3-2-1 idea:
 
 Still missing:
 
-- documented restore tests
-- a retention process for the offsite repository
+- restore tests for AppData and the local share backups
+- monitoring for the weekly and monthly share backups
 
 ---
 
@@ -258,6 +277,7 @@ Things I still want to improve:
 
 - document AppData restore steps
 - document selected share restore steps
-- test restores and write down the results
-- set up retention for the offsite repository
+- test AppData and share restores and write down the results
+- add monitoring for the weekly and monthly share backups
+- run the weekly, monthly and offsite jobs one after another instead of on separate schedules
 - review backup coverage when new services are added
