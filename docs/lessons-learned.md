@@ -25,7 +25,7 @@ Most entries follow the same structure: what I saw, what the real cause was, how
 
 **What I saw**
 
-The Unraid web UI was not reachable anymore, but Docker containers and the array kept running normally. This happened more than once.
+The Unraid web UI was not reachable anymore, but Docker containers and the array kept running normally. This happened more than once, one time right after an update of the UniFi gateway.
 
 **First assumption**
 
@@ -33,7 +33,7 @@ My first theory was that the log partition in RAM was running full and taking th
 
 **Actual cause**
 
-- the onboard Realtek network card lost its link for a few seconds
+- the onboard Realtek network card lost its link for a few seconds, for example because the gateway restarted
 - Unraid reacts to that by restarting its web server
 - the old web server processes were still holding the ports
 - the new web server could not bind to its port ("Address already in use")
@@ -49,10 +49,14 @@ killall nginx; sleep 3; /etc/rc.d/rc.nginx start
 
 A normal restart of the service did not work, because Unraid did not recognize the old processes as running.
 
+One side effect I missed at first: a plain `killall nginx` also stops the nginx inside the Nginx Proxy Manager container, because container processes are visible on the host. Next time I will use `killall --ns $$ nginx`, which only stops the processes of the host itself.
+
 **What I take from it**
 
 - SSH is now always enabled, so I can fix this without a monitor or a reboot
 - check the actual state before trusting an old theory
+- the server is connected directly to the gateway, so every gateway update can trigger this again
+- the next step is a small watchdog script that restarts the web server automatically
 
 ---
 
@@ -112,11 +116,14 @@ There is a block rule from IoT to the internal networks. UniFi creates return ru
 
 **Fix**
 
-An explicit allow rule for return traffic from the Matter Server to Home Assistant, placed above the block rule. An old allow rule that was never really needed was disabled at the same time.
+My first fix was an explicit allow rule for return traffic from the Matter Server to Home Assistant, placed above the block rule.
+
+Later the same problem came back with a voice device in the IoT network and with the TV and soundbar in the Media network. Instead of adding a return rule for every device, I changed the block rules for both networks so that they only match new and invalid connections. Answers get through now, but the devices still need an allow rule to open a connection into my other networks. The separate return rule for the Matter Server was not needed anymore, so I paused it.
 
 **What I take from it**
 
-If a connection works in one direction but answers never arrive, check the return path and the rule order first.
+- if a connection works in one direction but answers never arrive, check the return path and the rule order first
+- a block rule that matches all connection states also blocks the answers, so it should usually only match new and invalid connections
 
 ---
 
@@ -148,5 +155,9 @@ Setting up the offsite backup with restic over a WireGuard tunnel had several sm
 | SSH connection dropped after starting WireGuard | The tunnel was configured to route all traffic, including the SSH session | Only route the networks that really need to go through the tunnel |
 | Name resolution failed on the offsite target | The configured DNS server was only reachable through the tunnel, which did not exist yet at that point | Do not depend on the tunnel for things the tunnel itself needs |
 | Updating SSH known hosts failed on Unraid | The Unraid boot drive uses FAT32, which does not support hardlinks, and SSH uses a hardlink when it updates the known hosts file | Keep in mind that the Unraid flash drive is not a normal Linux file system |
+| The cleanup could not start | An aborted test run had left a lock in the repository. The weekly backups still worked, but the cleanup needs exclusive access | Test the maintenance too, not only the backup. The maintenance script now removes old locks first |
+| A weekly run was missing | The script had no schedule, so it only ran when I started it by hand | Check after the setup that an automatic run really happened |
+
+I only found the last two because I tested the failure case and the cleanup before I needed them.
 
 More details: [Backup Strategy](backup-strategy.md)
