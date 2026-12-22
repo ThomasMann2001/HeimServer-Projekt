@@ -15,7 +15,8 @@ Some personal, temporary or experimental containers are intentionally left out.
 | DNS and name resolution | AdGuard Home, Unbound | Important for internal service access and filtering |
 | Reverse proxy and security | Nginx Proxy Manager, CrowdSec | Used for internal HTTPS access and additional visibility |
 | Password management | Vaultwarden | Sensitive service, high backup and restore priority |
-| Smart home | Home Assistant, Mosquitto, Zigbee2MQTT, Matter Server | Home Assistant depends on MQTT, Zigbee and Matter integrations |
+| Smart home | Home Assistant, Mosquitto, Zigbee2MQTT, Matter Server, govee2mqtt, Music Assistant | Home Assistant depends on MQTT, Zigbee and Matter integrations |
+| Voice control | Whisper, Piper, Ollama | Local speech processing for Home Assistant, runs on the CPU |
 | Photo management | Immich | Depends on PostgreSQL, Redis and the photo library |
 | Network visibility | WatchYourLAN | Basic device visibility inside the LAN |
 | Monitoring | Uptime Kuma | Push monitoring and alerts for the offsite backup job |
@@ -50,6 +51,8 @@ For restore planning, DNS is one of the first services I would bring back.
 Nginx Proxy Manager is used for selected internal access paths.
 
 The reverse proxy keeps service access cleaner because I do not have to remember every IP and port combination. In this setup it is mainly used internally and does not mean that services are publicly exposed by default.
+
+Internal HTTPS uses a Let's Encrypt wildcard certificate that is issued through a DNS challenge. No port has to be opened for it.
 
 CrowdSec adds another visibility and hardening layer around the proxy stack.
 
@@ -86,7 +89,7 @@ Vaultwarden is high priority during restore planning, but it depends on the base
 
 Home Assistant is the central smart home service.
 
-It uses Mosquitto as MQTT broker, Zigbee2MQTT for Zigbee devices and the Matter Server for Matter integration. These services belong together because Home Assistant loses a lot of functionality if the supporting services are missing.
+It uses Mosquitto as MQTT broker, Zigbee2MQTT for Zigbee devices and the Matter Server for Matter integration. govee2mqtt adds lights with a local network API, and Music Assistant takes care of music playback. These services belong together because Home Assistant loses a lot of functionality if the supporting services are missing.
 
 Main dependencies:
 
@@ -96,12 +99,26 @@ Main dependencies:
 | Mosquitto | MQTT broker |
 | Zigbee2MQTT | Zigbee device integration through MQTT |
 | Matter Server | Matter integration for Home Assistant |
+| govee2mqtt | Lights with a local network API, connected through MQTT |
+| Music Assistant | Music playback on the speakers at home |
 
-The Matter Server runs as a Docker container with its own address in the IoT network. Matter relies on mDNS and IPv6 in the local network, so putting the Matter Server into the same network as the devices was the simplest option. Home Assistant stays in the server network and only reaches the Matter Server through a specific firewall rule.
+The Matter Server runs as a Docker container with its own address in the IoT network. Matter relies on mDNS and IPv6 in the local network, so putting the Matter Server into the same network as the devices was the simplest option. Home Assistant stays in the server network and reaches the IoT network from there. In the other direction, IoT devices are blocked unless an allow rule exists for a smart home function.
 
 I decided against a separate VM for this. A container is enough and uses fewer resources on an always-on server.
 
 Backup-relevant data includes Home Assistant configuration, automations, integrations and the persistent state of the supporting services.
+
+### Voice Control
+
+Voice commands are processed on my own server, without a cloud service.
+
+| Service | Role |
+|---|---|
+| Whisper | Speech to text |
+| Piper | Text to speech |
+| Ollama | Small local language model as a fallback |
+
+Home Assistant handles simple commands like switching lights on its own. Only what it does not understand goes to the language model. The server has no dedicated GPU, so everything runs on the CPU and the language model has to stay small.
 
 ---
 
@@ -128,7 +145,7 @@ Because it stores personal photos, Immich is part of the backup planning. Restor
 
 WatchYourLAN is used for basic LAN visibility.
 
-It helps me notice new or unexpected devices and gives a quick overview of what is connected. This is especially useful now that the network is split into multiple zones.
+It helps me notice new or unexpected devices and gives a quick overview of what is connected. This is especially useful now that the network is split into several VLANs.
 
 Uptime Kuma is used for monitoring the offsite backup. The backup job reports to a push monitor after each run. If the report is missing or the job fails, I get an alert.
 
